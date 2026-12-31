@@ -12,7 +12,7 @@ admin server, rate limits, quota checks, IP filters and TLS are removed.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `SES_RELAY_ALLOW_FROM` | required | The one address that may send. Both the SMTP sender and the `From` header must match |
+| `SES_RELAY_ALLOW_FROM` | required | Addresses that may send, separated by commas. Both the SMTP sender and the `From` header must be on the list |
 | `AWS_REGION` | required | Region of SES |
 | `SES_RELAY_ADDR` | `127.0.0.1:1025` | Address to listen on |
 | `SES_RELAY_CONFIG_SET` | none | SES configuration set |
@@ -36,12 +36,12 @@ error (4xx to retry later, 5xx for good).
     "Effect": "Allow",
     "Action": ["ses:SendEmail", "ses:SendRawEmail"],
     "Resource": "arn:aws:ses:REGION:ACCOUNT:identity/example.org",
-    "Condition": {"StringEquals": {"ses:FromAddress": "app@example.org"}}
+    "Condition": {"StringEquals": {"ses:FromAddress": ["app@example.org", "alerts@example.org"]}}
   }]
 }
 ```
 
-If the identity has a default configuration set, add its ARN to `Resource`.
+The role needs the same senders as `SES_RELAY_ALLOW_FROM`. If the identity has a default configuration set, add its ARN to `Resource`.
 
 ## Image
 

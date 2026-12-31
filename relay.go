@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/mail"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,11 +31,11 @@ type sender interface {
 
 type relay struct {
 	ses       sender
-	allowFrom string
+	allowFrom []string // in lower case
 	configSet *string
 }
 
-func newRelay(ses sender, allowFrom, configSet string) *relay {
+func newRelay(ses sender, allowFrom []string, configSet string) *relay {
 	r := &relay{ses: ses, allowFrom: allowFrom}
 	if configSet != "" {
 		r.configSet = aws.String(configSet)
@@ -85,10 +86,15 @@ func replyFor(err error) error {
 	return &smtp.SMTPError{Code: 451, EnhancedCode: smtp.EnhancedCode{4, 3, 0}, Message: "SES is not available, try again later"}
 }
 
-// allowed reports whether both the envelope and the From header name the one
+// mayUse reports whether the address is on the list.
+func (r *relay) mayUse(address string) bool {
+	return slices.Contains(r.allowFrom, strings.ToLower(address))
+}
+
+// allowed reports whether both the envelope and the From header name an
 // allowed sender. The recipient sees the header, so the envelope is not enough.
 func (r *relay) allowed(from string, data []byte) bool {
-	if !strings.EqualFold(from, r.allowFrom) {
+	if !r.mayUse(from) {
 		return false
 	}
 
@@ -98,7 +104,7 @@ func (r *relay) allowed(from string, data []byte) bool {
 	}
 	header, err := message.Header.AddressList("From")
 
-	return err == nil && len(header) == 1 && strings.EqualFold(header[0].Address, r.allowFrom)
+	return err == nil && len(header) == 1 && r.mayUse(header[0].Address)
 }
 
 // logResult writes one JSON line. It leaves out recipients and content.
@@ -125,7 +131,7 @@ type session struct {
 }
 
 func (s *session) Mail(from string, _ *smtp.MailOptions) error {
-	if !strings.EqualFold(from, s.relay.allowFrom) {
+	if !s.relay.mayUse(from) {
 		return errDeniedSender
 	}
 	s.from = from

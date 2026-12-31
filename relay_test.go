@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/smtp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,8 @@ import (
 )
 
 const from = "infisical@example.org"
+
+const second = "alerts@example.org"
 
 const message = "From: \"Infisical\" <infisical@example.org>\r\nTo: bob@example.org\r\nSubject: Hi\r\n\r\nHello\r\n.dot\r\n"
 
@@ -55,7 +58,7 @@ func serve(t *testing.T, ses sender) (string, func() error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := newServer(newRelay(ses, from, ""))
+	server := newServer(newRelay(ses, []string{from, second}, ""))
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Close() })
 
@@ -102,9 +105,23 @@ func TestParallelMessages(t *testing.T) {
 	}
 }
 
+func TestEveryListedSenderMaySend(t *testing.T) {
+	ses := &fakeSES{}
+	addr, _ := serve(t, ses)
+	for _, address := range []string{from, second, "Alerts@Example.org"} {
+		data := strings.Replace(message, from, address, 1)
+		if err := smtp.SendMail(addr, nil, address, []string{"bob@example.org"}, []byte(data)); err != nil {
+			t.Errorf("%s: %v", address, err)
+		}
+	}
+	if len(ses.sent()) != 3 {
+		t.Errorf("sent %d", len(ses.sent()))
+	}
+}
+
 func TestConfigurationSet(t *testing.T) {
 	ses := &fakeSES{}
-	if err := newRelay(ses, from, "set-1").send(from, []string{"bob@example.org"}, []byte(message)); err != nil {
+	if err := newRelay(ses, []string{from, second}, "set-1").send(from, []string{"bob@example.org"}, []byte(message)); err != nil {
 		t.Fatal(err)
 	}
 	if aws.ToString(ses.sent()[0].ConfigurationSetName) != "set-1" {
@@ -251,11 +268,11 @@ func TestSettings(t *testing.T) {
 	load := func(values map[string]string) (settings, error) {
 		return loadSettings(func(key string) string { return values[key] })
 	}
-	s, err := load(map[string]string{"SES_RELAY_ALLOW_FROM": "Infisical@Example.org"})
-	if err != nil || s.addr != defaultAddr || s.allowFrom != from {
+	s, err := load(map[string]string{"SES_RELAY_ALLOW_FROM": "Infisical@Example.org, alerts@example.org"})
+	if err != nil || s.addr != defaultAddr || !slices.Equal(s.allowFrom, []string{from, second}) {
 		t.Errorf("got %+v, %v", s, err)
 	}
-	for _, value := range []string{"", "not an address", "a@example.org, b@example.org"} {
+	for _, value := range []string{"", "not an address", "a@example.org b@example.org", "@example.org"} {
 		if _, err := load(map[string]string{"SES_RELAY_ALLOW_FROM": value}); err == nil {
 			t.Error(fmt.Errorf("%q must be refused", value))
 		}

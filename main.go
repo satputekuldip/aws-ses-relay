@@ -38,7 +38,7 @@ const (
 // settings come from the environment only.
 type settings struct {
 	addr      string
-	allowFrom string
+	allowFrom []string
 	configSet string
 }
 
@@ -51,11 +51,13 @@ func loadSettings(getenv func(string) string) (settings, error) {
 		s.addr = defaultAddr
 	}
 
-	from, err := mail.ParseAddress(getenv("SES_RELAY_ALLOW_FROM"))
+	from, err := mail.ParseAddressList(getenv("SES_RELAY_ALLOW_FROM"))
 	if err != nil {
-		return settings{}, fmt.Errorf("SES_RELAY_ALLOW_FROM must be the one address that may send: %w", err)
+		return settings{}, fmt.Errorf("SES_RELAY_ALLOW_FROM must list the addresses that may send, separated by commas: %w", err)
 	}
-	s.allowFrom = strings.ToLower(from.Address)
+	for _, address := range from {
+		s.allowFrom = append(s.allowFrom, strings.ToLower(address.Address))
+	}
 
 	return s, nil
 }
@@ -99,7 +101,7 @@ func run() error {
 	server := newServer(newRelay(sesv2.NewFromConfig(aws), s.allowFrom, s.configSet))
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
-	fmt.Printf("listening on %s, sending as %s\n", listener.Addr(), s.allowFrom)
+	fmt.Printf("listening on %s, sending as %s\n", listener.Addr(), strings.Join(s.allowFrom, ", "))
 
 	select {
 	case err := <-served:
