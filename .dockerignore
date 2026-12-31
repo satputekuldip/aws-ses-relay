@@ -1,24 +1,5 @@
-# Version control
-.git
-.gitignore
-
-# Build artifacts
-/aws-ses-relay
-/dist
-*.test
-*.out
-
-# Docs and local files
-docs/
-*.md
-!README.md
-
-# Editor / OS cruft
-.vscode/
-.idea/
-.DS_Store
-
-# TLS material must never be baked into the image
-*.crt
-*.key
-*.pem
+*
+!go.mod
+!go.sum
+!*.go
+*_test.go

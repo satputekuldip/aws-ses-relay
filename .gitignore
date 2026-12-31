@@ -1,31 +1,8 @@
-# Compiled binaries
 /aws-ses-relay
 /out/
-/dist/
-
-# Go workspace files (machine-local)
-go.work
-go.work.sum
-
-# Test and coverage output
 *.test
 *.out
-coverage.txt
-
-# TLS certificates and private keys — never commit these
-*.crt
-*.key
 *.pem
-
-# Local environment overrides
+*.key
 .env
 .env.*
-
-# draw.io autosave backups
-.$*.drawio.bkp
-
-# Editor / OS cruft
-.vscode/
-.idea/
-*.swp
-.DS_Store
